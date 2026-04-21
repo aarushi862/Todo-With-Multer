@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Todo App with File Upload</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: Arial, sans-serif;
+      background: #f0f0f0;
+      padding: 20px;
+    }
+
+    .container {
+      max-width: 600px;
+      margin: 0 auto;
+      background: white;
+      padding: 20px;
+      border-radius: 8px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+    }
+
+    h1 {
+      color: #333;
+      margin-bottom: 20px;
+    }
+
+    .form-group {
+      margin-bottom: 15px;
+    }
+
+    label {
+      display: block;
+      font-weight: bold;
+      margin-bottom: 5px;
+      color: #333;
+    }
+
+    input[type="text"],
+    textarea,
+    input[type="file"] {
+      width: 100%;
+      padding: 8px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      font-size: 14px;
+    }
+
+    textarea {
+      resize: vertical;
+      min-height: 70px;
+    }
+
+    /* File input hint text */
+    .file-hint {
+      font-size: 12px;
+      color: #888;
+      margin-top: 4px;
+    }
+
+    button {
+      background: #4CAF50;
+      color: white;
+      padding: 10px 20px;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      width: 100%;
+      font-size: 16px;
+    }
+
+    button:hover {
+      background: #45a049;
+    }
+
+    button:disabled {
+      background: #aaa;
+      cursor: not-allowed;
+    }
+
+    .btn-delete {
+      background: #f44336;
+      width: auto;
+      padding: 5px 10px;
+      font-size: 14px;
+    }
+
+    .btn-delete:hover {
+      background: #da190b;
+    }
+
+    .todos {
+      margin-top: 30px;
+    }
+
+    .todo-item {
+      background: #f9f9f9;
+      padding: 15px;
+      margin-bottom: 10px;
+      border-left: 4px solid #4CAF50;
+      border-radius: 4px;
+    }
+
+    .todo-title {
+      font-weight: bold;
+      color: #333;
+      margin-bottom: 5px;
+    }
+
+    .todo-desc {
+      color: #666;
+      font-size: 14px;
+      margin-bottom: 8px;
+    }
+
+    /* Attached file link styling */
+    .todo-file {
+      font-size: 12px;
+      color: #4CAF50;
+      margin-bottom: 8px;
+    }
+
+    .todo-file a {
+      color: #4CAF50;
+      text-decoration: none;
+    }
+
+    .todo-file a:hover {
+      text-decoration: underline;
+    }
+
+    /* Image preview thumbnail */
+    .todo-image {
+      max-width: 100%;
+      max-height: 150px;
+      border-radius: 4px;
+      margin-bottom: 8px;
+      display: block;
+    }
+
+    .empty {
+      text-align: center;
+      color: #999;
+      padding: 40px;
+      font-style: italic;
+    }
+
+    .message {
+      padding: 10px;
+      margin-bottom: 15px;
+      border-radius: 4px;
+      display: none;
+    }
+
+    .message.show {
+      display: block;
+    }
+
+    .success {
+      background: #d4edda;
+      color: #155724;
+      border: 1px solid #c3e6cb;
+    }
+
+    .error {
+      background: #f8d7da;
+      color: #721c24;
+      border: 1px solid #f5c6cb;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>📝 Todo App with File Upload</h1>
+
+    <div id="message" class="message"></div>
+
+    <!-- Form — uses enctype multipart/form-data for file uploads -->
+    <form id="todoForm">
+      <div class="form-group">
+        <label for="title">Todo Title *</label>
+        <input type="text" id="title" placeholder="Enter your todo..." required>
+      </div>
+
+      <div class="form-group">
+        <label for="description">Description</label>
+        <textarea id="description" placeholder="Enter description (optional)..."></textarea>
+      </div>
+
+      <!-- File upload field (optional) -->
+      <div class="form-group">
+        <label for="file">Attach File (optional)</label>
+        <input type="file" id="file" name="file" accept="image/*,.pdf,.doc,.docx,.txt">
+        <div class="file-hint">Accepted: images, PDF, Word, TXT — max 5MB</div>
+      </div>
+
+      <button type="submit" id="submitBtn">Add Todo</button>
+    </form>
+
+    <!-- Todos List -->
+    <div class="todos">
+      <h2>Your Todos</h2>
+      <div id="todosList" class="empty">Loading...</div>
+    </div>
+  </div>
+
+  <script>
+    const API_URL = '/todos'; // Use relative URL — works when served by Express
+
+    // Load todos when page loads
+    document.addEventListener('DOMContentLoaded', () => {
+      loadTodos();
+      document.getElementById('todoForm').addEventListener('submit', addTodo);
+    });
+
+    // Load and display all todos
+    function loadTodos() {
+      fetch(API_URL)
+        .then(res => res.json())
+        .then(todos => {
+          const todosList = document.getElementById('todosList');
+
+          if (todos.length === 0) {
+            todosList.innerHTML = '<div class="empty">No todos yet. Add one!</div>';
+            return;
+          }
+
+          // Build HTML for each todo
+          todosList.innerHTML = todos.map(todo => {
+            // Build file section if a file is attached
+            let fileHTML = '';
+            if (todo.file) {
+              const isImage = /\.(jpg|jpeg|png|gif)$/i.test(todo.file.originalName);
+              if (isImage) {
+                // Show image as a thumbnail
+                fileHTML = `
+                  <img src="${todo.file.path}" alt="${todo.file.originalName}" class="todo-image">
+                  <div class="todo-file">📎 <a href="${todo.file.path}" target="_blank">${todo.file.originalName}</a></div>
+                `;
+              } else {
+                // Show non-image as a download link
+                fileHTML = `<div class="todo-file">📎 <a href="${todo.file.path}" target="_blank" download="${todo.file.originalName}">${todo.file.originalName}</a></div>`;
+              }
+            }
+
+            return `
+              <div class="todo-item" id="todo-${todo.id}">
+                <div class="todo-title">${escapeHTML(todo.title)}</div>
+                ${todo.description ? `<div class="todo-desc">${escapeHTML(todo.description)}</div>` : ''}
+                ${fileHTML}
+                <button class="btn-delete" onclick="deleteTodo('${todo.id}')">Delete</button>
+              </div>
+            `;
+          }).join('');
+        })
+        .catch(() => showMessage('Error loading todos', 'error'));
+    }
+
+    // Add new todo (with optional file)
+    function addTodo(e) {
+      e.preventDefault();
+
+      const title = document.getElementById('title').value.trim();
+      const description = document.getElementById('description').value.trim();
+      const fileInput = document.getElementById('file');
+
+      if (!title) {
+        showMessage('Please enter a title', 'error');
+        return;
+      }
+
+      // Use FormData so multer can receive both text fields AND the file
+      const formData = new FormData();
+      formData.append('title', title);
+      formData.append('description', description);
+
+      // Only append file if the user selected one
+      if (fileInput.files[0]) {
+        formData.append('file', fileInput.files[0]);
+      }
+
+      // Disable button while uploading
+      const submitBtn = document.getElementById('submitBtn');
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Adding...';
+
+      // Do NOT set Content-Type header — the browser sets it automatically
+      // with the correct boundary for multipart/form-data
+      fetch(API_URL, {
+        method: 'POST',
+        body: formData  // FormData, NOT JSON.stringify
+      })
+        .then(res => res.json())
+        .then(data => {
+          if (data.error) {
+            showMessage(data.error, 'error');
+          } else {
+            showMessage('Todo added successfully!', 'success');
+            document.getElementById('todoForm').reset();
+            loadTodos();
+          }
+        })
+        .catch(() => showMessage('Error adding todo', 'error'))
+        .finally(() => {
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Add Todo';
+        });
+    }
+
+    // Delete a todo
+    function deleteTodo(id) {
+      if (confirm('Delete this todo?')) {
+        fetch(`${API_URL}/${id}`, { method: 'DELETE' })
+          .then(res => res.json())
+          .then(data => {
+            if (data.error) {
+              showMessage(data.error, 'error');
+            } else {
+              showMessage('Todo deleted!', 'success');
+              loadTodos();
+            }
+          })
+          .catch(() => showMessage('Error deleting todo', 'error'));
+      }
+    }
+
+    // Safely escape HTML to prevent XSS
+    function escapeHTML(str) {
+      const div = document.createElement('div');
+      div.appendChild(document.createTextNode(str));
+      return div.innerHTML;
+    }
+
+    // Show a temporary status message
+    function showMessage(msg, type) {
+      const messageDiv = document.getElementById('message');
+      messageDiv.textContent = msg;
+      messageDiv.className = `message show ${type}`;
+      setTimeout(() => {
+        messageDiv.classList.remove('show');
+      }, 3000);
+    }
+  </script>
+</body>
+</html>
